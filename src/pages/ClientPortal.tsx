@@ -202,16 +202,7 @@ export function ClientPortal() {
   }, [searchParams, loading]);
 
   const availableConsultants = useMemo<ConsultantProfile[]>(() => {
-    if (consultants.length > 0) return consultants;
-    return [
-      {
-        uid: 'manpe123-default',
-        displayName: 'Manpe 123 (Consultor Principal)',
-        role: 'admin',
-        specialty: 'Vistos Schengen, Estudo & Trabalho',
-        active: true,
-      },
-    ];
+    return consultants;
   }, [consultants]);
 
   const consultantRatings = useMemo(() => {

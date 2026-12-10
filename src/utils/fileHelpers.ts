@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getSafeMediaOrDocUrl } from './urlSafety';
+
 export interface ProcessedFile {
   dataUrl: string;
   fileName: string;
@@ -110,14 +112,23 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 export function dataUrlToBlobUrl(dataUrl: string): string {
-  if (!dataUrl.startsWith('data:')) return dataUrl;
-  const blob = dataUrlToBlob(dataUrl);
+  const safeUrl = getSafeMediaOrDocUrl(dataUrl);
+  if (!safeUrl) {
+    throw new Error('Formato ou origem de ficheiro não permitido por política de segurança.');
+  }
+  if (!safeUrl.startsWith('data:')) return safeUrl;
+  const blob = dataUrlToBlob(safeUrl);
   return URL.createObjectURL(blob);
 }
 
 export function downloadFileFromUrlOrData(urlOrData: string, fileName: string) {
-  if (urlOrData.startsWith('data:')) {
-    const blob = dataUrlToBlob(urlOrData);
+  const safeUrl = getSafeMediaOrDocUrl(urlOrData);
+  if (!safeUrl) {
+    throw new Error('URL de transferência bloqueada por política de segurança.');
+  }
+
+  if (safeUrl.startsWith('data:')) {
+    const blob = dataUrlToBlob(safeUrl);
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = blobUrl;
@@ -130,7 +141,7 @@ export function downloadFileFromUrlOrData(urlOrData: string, fileName: string) {
   }
 
   const link = document.createElement('a');
-  link.href = urlOrData;
+  link.href = safeUrl;
   link.download = fileName;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';

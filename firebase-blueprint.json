@@ -172,23 +172,16 @@
       }
     },
     "StaffInvite": {
-      "title": "Staff Credential Invite",
-      "description": "Salted SHA-256 initial/reset password state for staff accounts.",
+      "title": "Legacy Staff Credential Invite (Deprecated)",
+      "description": "Retired staff invite collection retained admin-read-only; authentication uses Firebase Authentication directly.",
       "type": "object",
       "properties": {
         "uid": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "username": { "type": "string" },
-        "displayName": { "type": "string" },
-        "passwordSalt": { "type": "string" },
-        "passwordHash": { "type": "string" },
         "role": { "type": "string", "enum": ["employee", "admin"] },
-        "active": { "type": "boolean" },
-        "mustChangePassword": { "type": "boolean" },
-        "permissions": { "type": "array", "items": { "type": "string" } },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "passwordSalt", "passwordHash", "role"]
+      "required": ["uid", "email", "role"]
     },
     "Message": {
       "title": "Message",
@@ -473,7 +466,7 @@
     "/documents/{docId}": { "schema": "Document", "description": "Process documents metadata" },
     "/document_files/{docId}": { "schema": "DocumentFile", "description": "Uploaded document file content" },
     "/settings/{settingId}": { "schema": "CompanySettings", "description": "Agency branding & RBAC config" },
-    "/staff_invites/{email}": { "schema": "StaffInvite", "description": "Employee initial login & password reset state" },
+    "/staff_invites/{email}": { "schema": "StaffInvite", "description": "Deprecated legacy invite documents (locked to admin read/delete)" },
     "/messages/{msgId}": { "schema": "Message", "description": "Internal chat messages" },
     "/bookings/{bookingId}": { "schema": "Booking", "description": "Transfer & ticket bookings" },
     "/booking_services/{serviceId}": { "schema": "BookingService", "description": "Editable transfer & ticket services" },

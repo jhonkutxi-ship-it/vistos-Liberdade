@@ -13,6 +13,7 @@ interface CompanySettingsContextType {
   company: CompanySettings;
   rolePermissions: RolePermissionsConfig;
   loadingSettings: boolean;
+  syncError: string | null;
   updateCompanySettings: (next: Partial<CompanySettings>) => Promise<void>;
   updateRolePermissions: (next: Partial<RolePermissionsConfig>) => Promise<void>;
 }
@@ -23,6 +24,7 @@ export function CompanySettingsProvider({ children }: { children: ReactNode }) {
   const [company, setCompany] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsConfig>(DEFAULT_ROLE_PERMISSIONS);
   const [loadingSettings, setLoadingSettings] = useState(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     const companyRef = doc(db, 'settings', 'company');
@@ -34,10 +36,15 @@ export function CompanySettingsProvider({ children }: { children: ReactNode }) {
         } else {
           setCompany(DEFAULT_COMPANY_SETTINGS);
         }
+        setSyncError(null);
         setLoadingSettings(false);
       },
-      () => {
-        // Fallback silently to defaults if unauthenticated or offline
+      (err) => {
+        setSyncError(
+          err?.code === 'unavailable'
+            ? 'Ligação ao servidor temporariamente indisponível. A aguardar reconexão...'
+            : null
+        );
         setLoadingSettings(false);
       }
     );
@@ -57,7 +64,7 @@ export function CompanySettingsProvider({ children }: { children: ReactNode }) {
         }
       },
       () => {
-        // Keep defaults
+        // Keep current permissions if offline or unauthenticated
       }
     );
 
@@ -103,6 +110,7 @@ export function CompanySettingsProvider({ children }: { children: ReactNode }) {
         company,
         rolePermissions,
         loadingSettings,
+        syncError,
         updateCompanySettings,
         updateRolePermissions,
       }}

@@ -11,6 +11,7 @@ import { DOCUMENT_CATEGORIES } from '@/src/constants';
 import { useCompanySettings } from '@/src/hooks/useCompanySettings';
 import { Button } from '@/src/components/ui/Button';
 import { dataUrlToBlobUrl, downloadFileFromUrlOrData, formatFileSize } from '@/src/utils/fileHelpers';
+import { getSafeExternalUrl, getSafeMediaOrDocUrl } from '@/src/utils/urlSafety';
 import {
   X,
   Download,
@@ -78,14 +79,22 @@ export function DocumentViewerModal({
 
         if (!active) return;
 
-        setRawUrl(resolvedUrl);
+        const safeUrl = getSafeMediaOrDocUrl(resolvedUrl);
+        if (resolvedUrl && !safeUrl) {
+          setRawUrl(null);
+          setBlobPreviewUrl(null);
+          setError('O formato ou protocolo deste documento foi bloqueado por política de segurança.');
+          return;
+        }
+
+        setRawUrl(safeUrl);
         setMimeType(resolvedMime);
 
-        if (resolvedUrl && resolvedUrl.startsWith('data:')) {
-          createdBlobUrl = dataUrlToBlobUrl(resolvedUrl);
+        if (safeUrl && safeUrl.startsWith('data:')) {
+          createdBlobUrl = dataUrlToBlobUrl(safeUrl);
           setBlobPreviewUrl(createdBlobUrl);
         } else {
-          setBlobPreviewUrl(resolvedUrl);
+          setBlobPreviewUrl(safeUrl);
         }
       } catch (err) {
         if (active) setError('Não foi possível carregar o ficheiro para visualização.');
@@ -121,11 +130,17 @@ export function DocumentViewerModal({
   const resolvedWatermarkText =
     watermarkText || `${company.name.toUpperCase()} · DOCUMENTO TRATADO · CÓPIA DE CONSULTA`;
 
+  const safeExternalUrl = !rawUrl?.startsWith('data:') ? getSafeExternalUrl(rawUrl) : null;
+
   const handleDownload = () => {
     if (disableDownload || !rawUrl) return;
-    const ext = isPdf ? '.pdf' : isImage ? '.jpg' : '';
-    const filename = documentItem.fileName || `${documentItem.name.replace(/\s+/g, '_')}${ext}`;
-    downloadFileFromUrlOrData(rawUrl, filename);
+    try {
+      const ext = isPdf ? '.pdf' : isImage ? '.jpg' : '';
+      const filename = documentItem.fileName || `${documentItem.name.replace(/\s+/g, '_')}${ext}`;
+      downloadFileFromUrlOrData(rawUrl, filename);
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível transferir o ficheiro.');
+    }
   };
 
   return (
@@ -316,9 +331,9 @@ export function DocumentViewerModal({
                     <Download className="w-4 h-4" />
                     Descarregar Ficheiro
                   </Button>
-                  {rawUrl && !rawUrl.startsWith('data:') && (
+                  {safeExternalUrl && (
                     <a
-                      href={rawUrl}
+                      href={safeExternalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-gray-200 hover:bg-gray-50"

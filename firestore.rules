@@ -29,7 +29,7 @@
 //   - name: string (required) - Service name
 //   - price: number (required) - Price in Kz
 //   - description: string (optional) - Service description
-//   - category: string (optional) - 'visa', 'transfer', or 'training'
+//   - category: string (optional) - 'visa', 'flight', 'transfer', 'insurance', 'hotel', 'package', 'training', or 'other'
 //
 // Collection: processes
 // Document ID: processId
@@ -62,14 +62,14 @@
 //   - receiverUid: string (required) - Receiver UID
 //   - content: string (required) - Message content
 //   - timestamp: timestamp (required) - Message timestamp
-//   - read: boolean (optional) - Read status
+//   - read: boolean (required) - Read status
 //
 // Collection: bookings
 // Document ID: bookingId
 // Fields:
 //   - id: string (required) - Booking ID
 //   - clientUid: string (required) - Reference to Client entity
-//   - tier: string (required) - 'standard', 'premium', 'luxury', or 'group'
+//   - tier: string (required) - Service tier ID
 //   - date: string (required) - Booking date
 //   - time: string (required) - Booking time
 //   - pickupLocation: string (optional) - Pickup location
@@ -88,7 +88,8 @@ service cloud.firestore {
     // ===============================================================
 
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isOwner(userId) {
@@ -110,17 +111,13 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() && isActiveUser() && (
         (hasUserDoc() && userDoc().role == 'admin') ||
-        request.auth.token.email == "jhonkutxi@gmail.com" ||
-        request.auth.token.email == "manpe@vistosliberdade.com" ||
-        request.auth.token.email == "manpe123@vistosliberdade.com"
+        (request.auth.token.email == "jhonkutxi@gmail.com" && request.auth.token.email_verified == true)
       );
     }
 
     function isEmployee() {
       return isAuthenticated() && isActiveUser() && (
-        (hasUserDoc() && userDoc().role == 'employee') ||
-        request.auth.token.email == "manpe@vistosliberdade.com" ||
-        request.auth.token.email == "manpe123@vistosliberdade.com"
+        hasUserDoc() && userDoc().role == 'employee'
       );
     }
 
@@ -149,54 +146,102 @@ service cloud.firestore {
       );
     }
 
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidFinancialTransaction(data) {
       return data.keys().hasAll(['type', 'amount', 'date', 'description']) &&
-             data.type in ['income', 'expense'];
+             data.type in ['income', 'expense'] &&
+             data.amount is number && data.amount >= 0 &&
+             data.date is string && data.date.size() <= 30 &&
+             data.description is string && data.description.size() > 0 && data.description.size() <= 500;
+    }
+
+    function isValidEmployeeAdvance(data) {
+      return data.keys().hasAll(['employeeUid', 'amount', 'date', 'type', 'status']) &&
+             data.employeeUid is string && data.employeeUid.size() <= 128 &&
+             data.amount is number && data.amount >= 0 &&
+             data.date is string && data.date.size() <= 30 &&
+             data.type in ['loan', 'advance'] &&
+             data.status in ['pending', 'approved', 'rejected', 'paid'];
     }
 
     function isValidInvoice(data) {
       return data.keys().hasAll(['processId', 'clientUid', 'amount', 'status']) &&
-             data.processId is string &&
-             data.clientUid is string;
+             data.processId is string && data.processId.size() <= 128 &&
+             data.clientUid is string && data.clientUid.size() <= 128 &&
+             data.amount is number && data.amount >= 0 &&
+             data.status in ['draft', 'pending', 'sent', 'paid', 'overdue', 'cancelled'];
     }
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'email', 'role']) &&
-             data.uid is string &&
-             data.email is string &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
              data.role in ['client', 'employee', 'admin'];
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['uid']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 160)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 60)) &&
+             (!('passportNumber' in data) || (data.passportNumber is string && data.passportNumber.size() <= 60)) &&
+             (!('nationality' in data) || (data.nationality is string && data.nationality.size() <= 80)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300));
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['id', 'name', 'price']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+             data.price is number && data.price >= 0 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1500));
     }
 
     function isValidProcess(data) {
       return data.keys().hasAll(['clientUid', 'serviceId', 'status', 'paymentType']) &&
-             data.clientUid is string &&
-             data.serviceId is string &&
+             data.clientUid is string && data.clientUid.size() <= 128 &&
+             data.serviceId is string && data.serviceId.size() <= 128 &&
              data.status in ['pending', 'in-review', 'approved', 'rejected'] &&
-             data.paymentType in ['full', 'installments'];
+             data.paymentType in ['full', 'installments'] &&
+             (!('price' in data) || (data.price is number && data.price >= 0)) &&
+             (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0)) &&
+             (!('remainingAmount' in data) || (data.remainingAmount is number && data.remainingAmount >= 0));
     }
 
     function isValidDocument(data) {
       return data.keys().hasAll(['processId', 'url', 'status', 'category']) &&
-             data.processId is string &&
-             data.url is string &&
+             data.processId is string && data.processId.size() <= 128 &&
+             data.url is string && data.url.size() <= 500 &&
              data.status in ['uploaded', 'verified', 'rejected'] &&
-             data.category is string;
+             data.category is string && data.category.size() <= 80;
     }
 
     function isValidDocumentFile(data) {
       return data.keys().hasAll(['docId', 'processId', 'dataUrl', 'fileName', 'mimeType']) &&
-             data.docId is string &&
-             data.processId is string &&
+             data.docId is string && data.docId.size() <= 128 &&
+             data.processId is string && data.processId.size() <= 128 &&
+             data.fileName is string && data.fileName.size() <= 240 &&
+             data.mimeType is string && data.mimeType.size() <= 120 &&
              data.dataUrl is string;
     }
 
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'senderUid', 'receiverUid', 'content', 'read']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.senderUid is string && data.senderUid.size() > 0 && data.senderUid.size() <= 128 &&
+             data.receiverUid is string && data.receiverUid.size() > 0 && data.receiverUid.size() <= 128 &&
+             data.senderUid != data.receiverUid &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 2000 &&
+             data.read is bool;
     }
 
     function isValidBooking(data) {
       return data.keys().hasAll(['clientUid', 'tier', 'date', 'time', 'status']) &&
-             data.clientUid is string &&
+             data.clientUid is string && data.clientUid.size() <= 128 &&
              data.tier is string && data.tier.size() > 0 && data.tier.size() <= 80 &&
              data.status in ['pending', 'confirmed', 'completed', 'cancelled'];
     }
@@ -207,6 +252,22 @@ service cloud.firestore {
              data.name is string && data.name.size() <= 160 &&
              data.price is number && data.price >= 0 &&
              data.category in ['transfer', 'flight', 'vip'];
+    }
+
+    function isValidHrDocument(data) {
+      return data.keys().hasAll(['id', 'employeeUid', 'title', 'dataUrl']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.employeeUid is string && data.employeeUid.size() <= 128 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             data.dataUrl is string;
+    }
+
+    function isValidEmployeePayslip(data) {
+      return data.keys().hasAll(['id', 'employeeUid', 'referenceMonth', 'netSalary']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.employeeUid is string && data.employeeUid.size() <= 128 &&
+             data.referenceMonth is string && data.referenceMonth.size() <= 30 &&
+             data.netSalary is number && data.netSalary >= 0;
     }
 
     function isValidTask(data) {
@@ -271,30 +332,27 @@ service cloud.firestore {
 
     match /settings/{settingId} {
       allow read: if settingId == 'company' || isAuthenticated();
-      allow write: if isAdmin() || hasPermission('manage_settings');
+      allow write: if (isAdmin() || hasPermission('manage_settings')) &&
+                   settingId in ['company', 'permissions'];
     }
 
     match /staff_invites/{inviteEmail} {
-      allow get: if isAuthenticated();
-      allow list: if isStaff();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        (resource.data.uid == request.auth.uid || request.auth.token.email == inviteEmail) &&
-        request.resource.data.uid == resource.data.uid &&
-        request.resource.data.role == resource.data.role &&
-        request.resource.data.get('active', true) == resource.data.get('active', true)
-      );
+      allow read, delete: if isAdmin();
+      allow create, update: if false;
     }
 
     match /financial_transactions/{id} {
       allow read: if isAdmin() || hasPermission('manage_finances') || hasPermission('view_reports');
-      allow write: if isValidFinancialTransaction(request.resource.data) && (isAdmin() || hasPermission('manage_finances') || hasPermission('issue_receipts'));
+      allow create, update: if isValidFinancialTransaction(request.resource.data) &&
+                            (isAdmin() || hasPermission('manage_finances') || hasPermission('issue_receipts'));
       allow delete: if isAdmin() || hasPermission('manage_finances');
     }
 
     match /employee_advances/{id} {
-      allow read, write: if isAdmin() || hasPermission('manage_finances');
+      allow read: if isAdmin() || hasPermission('manage_finances') || isOwner(resource.data.employeeUid);
+      allow create, update: if isValidEmployeeAdvance(request.resource.data) &&
+                            (isAdmin() || hasPermission('manage_finances'));
+      allow delete: if isAdmin() || hasPermission('manage_finances');
     }
 
     match /invoices/{id} {
@@ -307,7 +365,17 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (isOwner(uid) || isStaff());
       allow create: if isAuthenticated() && isValidUser(request.resource.data) && (
         isAdmin() ||
-        (isOwner(uid) && request.resource.data.role == 'client')
+        (
+          hasPermission('manage_clients') &&
+          request.resource.data.role == 'client' &&
+          !('permissions' in request.resource.data)
+        ) ||
+        (
+          isOwner(uid) &&
+          request.resource.data.role == 'client' &&
+          !('permissions' in request.resource.data) &&
+          request.resource.data.get('active', true) == true
+        )
       );
       allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
         isAdmin() ||
@@ -329,12 +397,15 @@ service cloud.firestore {
 
     match /clients/{uid} {
       allow read: if isAuthenticated() && (isOwner(uid) || isStaff());
-      allow write: if isAuthenticated() && (isOwner(uid) || isStaff() || hasPermission('manage_clients'));
+      allow create, update: if isAuthenticated() && isValidClient(request.resource.data) &&
+                            (isOwner(uid) || isStaff() || hasPermission('manage_clients'));
+      allow delete: if isAdmin() || hasPermission('manage_clients');
     }
 
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if isAdmin() || hasPermission('manage_services');
+      allow create, update: if (isAdmin() || hasPermission('manage_services')) && isValidService(request.resource.data);
+      allow delete: if isAdmin() || hasPermission('manage_services');
     }
 
     match /processes/{processId} {
@@ -353,6 +424,7 @@ service cloud.firestore {
         allow read: if isAuthenticated() && (isOwner(get(/databases/$(database)/documents/processes/$(processId)).data.clientUid) || isStaff());
         allow create: if isAuthenticated() && isValidDocument(request.resource.data) && (isOwner(get(/databases/$(database)/documents/processes/$(processId)).data.clientUid) || isStaff());
         allow update: if isAuthenticated() && isValidDocument(request.resource.data) && (isOwner(get(/databases/$(database)/documents/processes/$(processId)).data.clientUid) || isStaff());
+        allow delete: if isStaff() || isOwner(get(/databases/$(database)/documents/processes/$(processId)).data.clientUid);
       }
     }
 
@@ -393,8 +465,18 @@ service cloud.firestore {
     }
 
     match /messages/{msgId} {
-      allow read: if isAuthenticated() && (isOwner(resource.data.senderUid) || isOwner(resource.data.receiverUid) || isStaff());
-      allow create: if isAuthenticated() && (isOwner(request.resource.data.senderUid) || isStaff());
+      allow read: if isAuthenticated() && (
+        isOwner(resource.data.senderUid) || isOwner(resource.data.receiverUid)
+      );
+      allow create: if isAuthenticated() &&
+                    isValidId(msgId) &&
+                    isValidMessage(request.resource.data) &&
+                    isOwner(request.resource.data.senderUid);
+      allow update: if isAuthenticated() &&
+                    isOwner(resource.data.receiverUid) &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+                    request.resource.data.read is bool;
+      allow delete: if isAdmin();
     }
 
     match /bookings/{bookingId} {
@@ -412,12 +494,14 @@ service cloud.firestore {
 
     match /hr_documents/{docId} {
       allow read: if isAdmin() || hasPermission('manage_employees') || isOwner(resource.data.employeeUid);
-      allow create, update, delete: if isAdmin() || hasPermission('manage_employees');
+      allow create, update: if isValidHrDocument(request.resource.data) && (isAdmin() || hasPermission('manage_employees'));
+      allow delete: if isAdmin() || hasPermission('manage_employees');
     }
 
     match /employee_payslips/{id} {
       allow read: if isAdmin() || hasPermission('manage_employees') || hasPermission('manage_finances') || isOwner(resource.data.employeeUid);
-      allow create, update, delete: if isAdmin() || hasPermission('manage_employees') || hasPermission('manage_finances');
+      allow create, update: if isValidEmployeePayslip(request.resource.data) && (isAdmin() || hasPermission('manage_employees') || hasPermission('manage_finances'));
+      allow delete: if isAdmin() || hasPermission('manage_employees') || hasPermission('manage_finances');
     }
 
     match /tasks/{taskId} {

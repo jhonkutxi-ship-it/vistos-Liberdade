@@ -53,10 +53,14 @@ export function Login() {
       console.error(err);
       if (err?.message === 'ACCOUNT_SUSPENDED') {
         setError('Esta conta encontra-se suspensa. Contacte o administrador da agência.');
-      } else if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-        setError('Palavra-passe incorreta para o utilizador especificado.');
-      } else if (err.code === 'auth/user-not-found') {
+      } else if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+        setError('E-mail/utilizador ou palavra-passe incorretos.');
+      } else if (err?.code === 'auth/user-not-found') {
         setError('Utilizador não registado. Verifique o e-mail ou o identificador de acesso.');
+      } else if (err?.code === 'auth/too-many-requests') {
+        setError('Demasiadas tentativas seguidas. Aguarde alguns minutos e tente novamente.');
+      } else if (err?.code === 'auth/operation-not-allowed') {
+        setError('O início de sessão por e-mail/passe necessita de estar ativo na consola Firebase Authentication.');
       } else {
         setError('Não foi possível autenticar. Verifique as suas credenciais de acesso.');
       }

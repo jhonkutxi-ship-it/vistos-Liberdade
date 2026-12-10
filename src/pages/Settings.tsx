@@ -161,11 +161,6 @@ export function Settings() {
       await updateDoc(doc(db, 'consultants', targetUser.uid), {
         active: nextActive,
       }).catch(() => {});
-      if (targetUser.email) {
-        await updateDoc(doc(db, 'staff_invites', targetUser.email.toLowerCase()), {
-          active: nextActive,
-        }).catch(() => {});
-      }
       showToast('success', nextActive ? 'Acesso reativado.' : 'Acesso suspenso.');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${targetUser.uid}`);

@@ -546,11 +546,6 @@ export function Employees() {
         mustChangePassword: true,
         updatedAt: serverTimestamp(),
       });
-      if (emp.email) {
-        await updateDoc(doc(db, 'staff_invites', emp.email.toLowerCase()), {
-          mustChangePassword: true,
-        }).catch(() => {});
-      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${emp.uid}`);
     }

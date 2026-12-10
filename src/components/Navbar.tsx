@@ -11,18 +11,18 @@ import { useAuth } from '@/src/hooks/useAuth';
 import { useCompanySettings } from '@/src/hooks/useCompanySettings';
 import { AppNotification, StaffTask } from '@/src/types';
 import { Button } from './ui/Button';
-import { LogOut, User, Menu, X, Settings, Bell, Check, ArrowRight, UserCheck, AlertTriangle } from 'lucide-react';
+import { WifiOff, LogOut, User, Menu, X, Settings, Bell, Check, ArrowRight, UserCheck, AlertTriangle } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 
 export function Navbar() {
   const { user, profile, logout, hasPermission } = useAuth();
-  const { company } = useCompanySettings();
+  const { company, syncError } = useCompanySettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [personalNotifs, setPersonalNotifs] = useState<AppNotification[]>([]);
-  const [defaultManpeNotifs, setDefaultManpeNotifs] = useState<AppNotification[]>([]);
   const [staffTasks, setStaffTasks] = useState<StaffTask[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [overdueBannerDismissed, setOverdueBannerDismissed] = useState(false);
   const location = useLocation();
@@ -30,6 +30,17 @@ export function Navbar() {
 
   const isClientRole = profile?.role === 'client';
   const isStaff = profile?.role === 'admin' || profile?.role === 'employee';
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!profile?.uid) return;
@@ -48,36 +59,16 @@ export function Navbar() {
       () => {}
     );
 
-    let unsubManpe: (() => void) | undefined;
-    if (profile.email?.toLowerCase().includes('manpe') && profile.uid !== 'manpe123-default') {
-      const qManpe = query(collection(db, 'notifications'), where('recipientUid', '==', 'manpe123-default'));
-      unsubManpe = onSnapshot(
-        qManpe,
-        (snap) => {
-          const list = snap.docs.map((d) => ({
-            ...d.data(),
-            id: d.id,
-            createdAt: d.data().createdAt?.toDate?.()?.toISOString() || d.data().createdAt || '',
-          })) as AppNotification[];
-          setDefaultManpeNotifs(list);
-        },
-        () => {}
-      );
-    }
-
     return () => {
       unsubMain();
-      unsubManpe?.();
     };
-  }, [profile?.uid, profile?.email]);
+  }, [profile?.uid]);
 
   const notifications = useMemo(() => {
-    const map = new Map<string, AppNotification>();
-    [...personalNotifs, ...defaultManpeNotifs].forEach((n) => map.set(n.id, n));
-    return Array.from(map.values()).sort(
+    return [...personalNotifs].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [personalNotifs, defaultManpeNotifs]);
+  }, [personalNotifs]);
 
   useEffect(() => {
     if (!isStaff) {
@@ -331,6 +322,20 @@ export function Navbar() {
           </div>
         )}
       </header>
+
+      {/* Alerta automática apenas quando sem ligação ou com falha de sincronização */}
+      {(!isOnline || syncError) && (
+        <div className="bg-amber-600 text-white px-6 py-2.5 shadow-md">
+          <div className="max-w-7xl mx-auto flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>
+              {!isOnline
+                ? 'Sem ligação à internet. As alterações serão sincronizadas assim que a ligação for restabelecida.'
+                : syncError}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Notificação imediata ao fazer login quando o operador foi solicitado */}
       {!bannerDismissed && unreadNotifications.length > 0 && (

@@ -17,6 +17,7 @@ import {
   setDoc,
   getDoc,
   deleteDoc,
+  runTransaction,
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/firebase';
 import { useAuth } from '@/src/hooks/useAuth';
@@ -687,20 +688,7 @@ export function Processes() {
     if (!selectedProcess) return;
     setSavingPayment(true);
     try {
-      const total = selectedProcess.price || 0;
-      const alreadyPaid =
-        selectedProcess.paidAmount ??
-        (selectedProcess.paymentStatus === 'paid'
-          ? total
-          : selectedProcess.paymentStatus === 'partially_paid'
-          ? Math.round(total / 2)
-          : 0);
       const addAmount = Math.max(0, Number(installmentAmountInput) || 0);
-      const nextPaid = Math.min(total > 0 ? total : alreadyPaid + addAmount, alreadyPaid + addAmount);
-      const nextRemaining = Math.max(0, total - nextPaid);
-      const nextStatus: TravelProcess['paymentStatus'] =
-        total > 0 && nextPaid >= total ? 'paid' : nextPaid > 0 ? 'partially_paid' : 'pending';
-
       let uploadedProofId: string | undefined;
       if (installmentProofFile) {
         const processed = await processUploadedFile(installmentProofFile);
@@ -747,18 +735,39 @@ export function Processes() {
         recordedBy: user?.uid || profile?.uid || '',
       };
 
-      const nextHistory = [...(selectedProcess.paymentHistory || []), newRecord];
+      const processRef = doc(db, 'processes', selectedProcess.id);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(processRef);
+        if (!snap.exists()) {
+          throw new Error('Processo não encontrado na base de dados.');
+        }
+        const currentData = snap.data() as TravelProcess;
+        const total = Number(currentData.price) || 0;
+        const alreadyPaid =
+          typeof currentData.paidAmount === 'number'
+            ? currentData.paidAmount
+            : currentData.paymentStatus === 'paid'
+            ? total
+            : currentData.paymentStatus === 'partially_paid'
+            ? Math.round(total / 2)
+            : 0;
+        const nextPaid = Math.min(total > 0 ? total : alreadyPaid + addAmount, alreadyPaid + addAmount);
+        const nextRemaining = Math.max(0, total - nextPaid);
+        const nextStatus: TravelProcess['paymentStatus'] =
+          total > 0 && nextPaid >= total ? 'paid' : nextPaid > 0 ? 'partially_paid' : 'pending';
+        const nextHistory = [...(currentData.paymentHistory || []), newRecord];
 
-      await updateDoc(doc(db, 'processes', selectedProcess.id), {
-        paidAmount: nextPaid,
-        remainingAmount: nextRemaining,
-        paymentMethod: installmentMethodInput,
-        paymentStatus: nextStatus,
-        paymentConfirmed: true,
-        paymentConfirmedAt: new Date().toISOString(),
-        paymentConfirmedBy: user?.uid || profile?.uid || '',
-        paymentHistory: nextHistory,
-        updatedAt: serverTimestamp(),
+        tx.update(processRef, {
+          paidAmount: nextPaid,
+          remainingAmount: nextRemaining,
+          paymentMethod: installmentMethodInput,
+          paymentStatus: nextStatus,
+          paymentConfirmed: true,
+          paymentConfirmedAt: new Date().toISOString(),
+          paymentConfirmedBy: user?.uid || profile?.uid || '',
+          paymentHistory: nextHistory,
+          updatedAt: serverTimestamp(),
+        });
       });
 
       if (addAmount > 0 && isStaff) {

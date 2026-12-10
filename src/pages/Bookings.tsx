@@ -20,7 +20,7 @@ import {
 import { db, OperationType, handleFirestoreError } from '@/src/firebase';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useCompanySettings } from '@/src/hooks/useCompanySettings';
-import { BookingServiceOption, TransferBooking } from '@/src/types';
+import { BookingServiceOption, ServiceReview, TransferBooking } from '@/src/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/src/components/ui/Card';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
@@ -63,6 +63,7 @@ export function Bookings() {
   const [step, setStep] = useState(1);
   const [bookingSearchTerm, setBookingSearchTerm] = useState('');
   const [bookings, setBookings] = useState<TransferBooking[]>([]);
+  const [reviews, setReviews] = useState<ServiceReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -127,9 +128,20 @@ export function Bookings() {
       }
     );
 
+    const unsubReviews = onSnapshot(
+      collection(db, 'service_reviews'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }) as ServiceReview);
+        list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setReviews(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubServices();
       unsubscribe();
+      unsubReviews();
     };
   }, [user, isStaff]);
 
@@ -766,18 +778,47 @@ export function Bookings() {
                 <Users className="w-6 h-6 text-teal-light" />
                 <h4 className="font-bold">Avaliação dos Clientes</h4>
               </div>
-              <div className="flex items-center gap-1 mb-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <svg key={i} className="w-4 h-4 text-yellow-400 fill-current" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-                <span className="text-xs font-bold ml-2">4.9/5</span>
-              </div>
-              <p className="text-xs text-gray-400 italic">
-                "Serviço impecável, motorista pontual e carro extremamente limpo. Recomendo!"
-              </p>
-              <p className="text-[10px] text-teal-light mt-2 font-semibold">— Ricardo M.</p>
+              {reviews.length > 0 ? (
+                <>
+                  {(() => {
+                    const avg =
+                      reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length;
+                    const latest = reviews[0];
+                    const stars = Math.round(avg);
+                    return (
+                      <>
+                        <div className="flex items-center gap-1 mb-2">
+                          {[1, 2, 3, 4, 5].map((i) => (
+                            <svg
+                              key={i}
+                              className={cn(
+                                'w-4 h-4 fill-current',
+                                i <= stars ? 'text-yellow-400' : 'text-gray-600'
+                              )}
+                              viewBox="0 0 20 20"
+                            >
+                              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                            </svg>
+                          ))}
+                          <span className="text-xs font-bold ml-2">
+                            {avg.toFixed(1)}/5 ({reviews.length})
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-300 italic">
+                          &ldquo;{latest.comment || 'Atendimento concluído com avaliação positiva.'}&rdquo;
+                        </p>
+                        <p className="text-[10px] text-teal-light mt-2 font-semibold">
+                          — {latest.clientName || 'Cliente'} · {latest.serviceName || 'Assessoria'}
+                        </p>
+                      </>
+                    );
+                  })()}
+                </>
+              ) : (
+                <p className="text-xs text-gray-400">
+                  Ainda não existem avaliações registadas pelos clientes na base de dados.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
